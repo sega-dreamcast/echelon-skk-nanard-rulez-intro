@@ -1,0 +1,12 @@
+# Build outputs
+*.o
+*.elf
+nanard.bin
+nanard_disc.bin
+
+# Exit program given with GINEXIT=..., not part of this project
+GINEXIT.BIN
+GinExit.bin
+
+# Python
+__pycache__/
