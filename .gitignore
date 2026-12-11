@@ -10,3 +10,9 @@ GinExit.bin
 
 # Python
 __pycache__/
+
+# Selfboot disc: only IP.BIN is versioned, the rest is generated or copied
+.package/
+*.cdi
+cd_root/00*.BIN
+cd_root/LICENSE*
