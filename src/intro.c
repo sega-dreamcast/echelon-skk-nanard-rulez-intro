@@ -429,6 +429,8 @@ static void ripple(int t, unsigned short *dest, unsigned short *src) {
 
 /* Exit on START (pad.c, exit.c) */
 void exit_payload_save(void);
+extern char bss_start[] __asm__("__bss_start");	/* from dc.ld */
+extern char bss_end[] __asm__("_end");
 void pad_init(void);
 
 /* Background music: menu14.s3m played by the AICA S3M player (spu.c, music.s) */
@@ -602,6 +604,11 @@ int main() {
 
 	/* First of all: move an appended exit payload out of .bss (exit.c) */
 	exit_payload_save();
+	/* crt0 does not clear .bss (the payload lies there until now): do it
+	   here, or skip_request, a_held... start with whatever the loader or
+	   the payload left in RAM (a non-zero skip_request skipped the
+	   starfield on the first frame) */
+	clear_long(bss_start, bss_end - bss_start);
 	/* Video state to put back on exit, and the controller for START */
 	dc_save_video_regs();
 	pad_init();
