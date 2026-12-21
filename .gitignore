@@ -3,6 +3,7 @@
 *.elf
 nanard.bin
 nanard_disc.bin
+nanard_discintro.bin
 
 # Exit program given with GINEXIT=..., not part of this project
 GINEXIT.BIN

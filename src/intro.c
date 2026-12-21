@@ -215,6 +215,61 @@ char pof[] = "     ____   ___   __ ___   __\n    /    > |   | /  >   | /  >\n   
 #define FB_R_SOF2	(*(volatile unsigned long *)0xa05f8054)
 #define LINE_BYTES	(320*2)
 
+#ifdef KEEP_CALLER_VIDEO_MODE
+/* Built with -DKEEP_CALLER_VIDEO_MODE when the intro is started by a menu
+   that has already set the video mode for the cable and the TV (make disc).
+   dc_init_video320() writes NTSC 60 Hz timings whatever the region: a PAL
+   TV loses the picture for a moment, at start and again on exit. Here the
+   timings of the caller are kept and only the frame buffer read changes:
+   320x240 RGB565 with pixel doubling (and line doubling on VGA), centred
+   in the display area. On a PAL display the picture has black bands above
+   and below, and the intro runs at 50 frames per second. */
+#define FB_R_CTRL	(*(volatile unsigned long *)0xa05f8044)
+#define FB_R_SIZE	(*(volatile unsigned long *)0xa05f805c)
+#define SPG_CONTROL	(*(volatile unsigned long *)0xa05f80d0)
+#define SPG_VBLANK	(*(volatile unsigned long *)0xa05f80dc)
+#define VO_CONTROL	(*(volatile unsigned long *)0xa05f80e8)
+#define VO_STARTY	(*(volatile unsigned long *)0xa05f80f0)
+
+/* Both fields read the same lines when the caller's mode is interlaced */
+#define SOF2_DELTA	0
+
+static unsigned long caller_vo_starty, caller_vblank;
+
+static void keep_video320(void) {
+	unsigned long size = FB_R_SIZE;
+	unsigned long lines = ((size >> 10) & 0x3ff) + 1;	/* per field */
+	int interlaced = (SPG_CONTROL & 0x10) != 0;
+	int vga = !interlaced && lines >= 400;
+	unsigned long shown = vga ? 480 : 240;
+	unsigned long off = lines > shown ? (lines - shown) / 2 : 0;
+
+	caller_vo_starty = VO_STARTY;
+	caller_vblank = SPG_VBLANK;
+	dc_waitvbl();
+	FB_R_SOF1 = 0;
+	FB_R_SOF2 = 0;
+	FB_R_SIZE = (1 << 20) | ((240 - 1) << 10) | (320*2/4 - 1);
+	VO_CONTROL |= 0x100;				/* pixel double */
+	if (off) {
+		/* Move the picture down and the border with it */
+		VO_STARTY = caller_vo_starty + ((off << 16) | off);
+		SPG_VBLANK = caller_vblank + (off << 16) - off;
+	}
+	/* RGB565, display on, line double on VGA, other bits kept */
+	FB_R_CTRL = (FB_R_CTRL & ~0x0eUL) | (1 << 2) | (vga ? 0x02 : 0) | 0x01;
+}
+
+/* Called by intro_exit() after dc_restore_video_regs(), which does not
+   write VO_STARTY back */
+void keep_video_restore(void) {
+	VO_STARTY = caller_vo_starty;
+	SPG_VBLANK = caller_vblank;
+}
+#else
+#define SOF2_DELTA	LINE_BYTES
+#endif
+
 /* Memory map:
      0x8c010000  loaded image (code, data, music, height maps), below 0x8c100000
      0x8c100000  RAM_BUFFER, 320x240x2 (150 KB)
@@ -258,7 +313,7 @@ static void flip(void) {
 	a_held = (buttons & PAD_A) != 0;
 	dc_waitvbl();
 	FB_R_SOF1 = back_offset;
-	FB_R_SOF2 = back_offset + LINE_BYTES;
+	FB_R_SOF2 = back_offset + SOF2_DELTA;
 	back_offset = (back_offset == FB_OFFSET_A) ? FB_OFFSET_B : FB_OFFSET_A;
 }
 
@@ -616,8 +671,15 @@ int main() {
 	/* Start the music once: the ARM player then loops it on its own */
 	run_s3m(music_s3m, music_s3m_size);
 
+#ifdef KEEP_CALLER_VIDEO_MODE
+	/* Black first frame buffer before it is shown */
+	clear_long((void *)(VRAM_BASE + FB_OFFSET_A), 320*240*2);
+	dc_set_border(0,0,0);
+	keep_video320();
+#else
 	dc_init_video320(dc_check_cable(),1);
 	dc_set_border(0,0,0);
+#endif
 
 	precalc_sincos(sintab);
 	generepalettealacon();
@@ -626,7 +688,7 @@ int main() {
 	clear_long((void *)(VRAM_BASE + FB_OFFSET_A), 320*240*2);
 	clear_long((void *)(VRAM_BASE + FB_OFFSET_B), 320*240*2);
 	FB_R_SOF1 = FB_OFFSET_A;
-	FB_R_SOF2 = FB_OFFSET_A + LINE_BYTES;
+	FB_R_SOF2 = FB_OFFSET_A + SOF2_DELTA;
 	back_offset = FB_OFFSET_B;
 
 	for (;;) {

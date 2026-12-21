@@ -80,6 +80,10 @@ void exit_payload_save(void) {
 
 /* Leaves the intro: silences the AICA, puts the video back as it was at
    start, then runs the payload or returns to the caller. No return. */
+#ifdef KEEP_CALLER_VIDEO_MODE
+void keep_video_restore(void);
+#endif
+
 void intro_exit(void) {
 	int i;
 
@@ -101,6 +105,9 @@ void intro_exit(void) {
 	   which is the AICA ARM reset register too, and would restart the
 	   player if it came after the silence. */
 	dc_restore_video_regs();
+#ifdef KEEP_CALLER_VIDEO_MODE
+	keep_video_restore();		/* intro.c */
+#endif
 	aica_silence();
 	if (payload_size)
 		reloc(PAYLOAD_DEST, PAYLOAD_SAFE, (payload_size + 3) / 4);

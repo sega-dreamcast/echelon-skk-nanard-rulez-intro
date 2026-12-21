@@ -5,7 +5,9 @@
 #   make disc GINEXIT=path/to/GINEXIT.BIN
 #                                 -> nanard_disc.bin: nanard.bin with an exit program
 #                                    appended (START then runs it instead of
-#                                    returning to dcload)
+#                                    returning to dcload); the intro in it is built
+#                                    with -DKEEP_CALLER_VIDEO_MODE (keeps the video
+#                                    mode of the menu that starts it)
 #   make bumpmaps                 -> regenerates the ../assets/bump_*.raw height maps from ../gfx
 #   make logo                     -> regenerates ../assets/logo_ech.raw (credits logo) from ../gfx
 #
@@ -81,9 +83,26 @@ $(TARGET).bin: $(TARGET).elf
 
 disc: $(TARGET)_disc.bin
 
-$(TARGET)_disc.bin: $(TARGET).bin $(GINEXIT)
+# Started from a menu: keep its video mode instead of forcing NTSC 60 Hz
+DISC_CFLAGS = $(CFLAGS) -DKEEP_CALLER_VIDEO_MODE
+
+intro_disc.o: intro.c dc.h fmath.h plasmaDC.h
+	$(CC) $(DISC_CFLAGS) -c -o $@ $<
+
+exit_disc.o: exit.c dc.h
+	$(CC) $(DISC_CFLAGS) -c -o $@ $<
+
+DISC_FINAL = $(filter-out exit.o,$(FINAL)) exit_disc.o
+
+$(TARGET)_discintro.elf: $(COMMON) $(DISC_FINAL) intro_disc.o dc.ld
+	$(CC) $(LDFLAGS) -o $@ $(COMMON) $(DISC_FINAL) intro_disc.o $(LIBS)
+
+$(TARGET)_discintro.bin: $(TARGET)_discintro.elf
+	$(OBJCOPY) -O binary $< $@
+
+$(TARGET)_disc.bin: $(TARGET)_discintro.bin $(GINEXIT)
 	@test -n "$(GINEXIT)" || { echo "GINEXIT=path/to/GINEXIT.BIN is required"; exit 1; }
-	$(PYTHON) $(TOOLS)/append_exit.py $(TARGET).bin $(GINEXIT) $@
+	$(PYTHON) $(TOOLS)/append_exit.py $(TARGET)_discintro.bin $(GINEXIT) $@
 
 # Height maps for the bump part, made from JiBe's pictures (the .raw files are
 # committed, so this is only needed after changing a picture or a setting)
@@ -98,6 +117,6 @@ logo:
 	$(PYTHON) $(TOOLS)/sci2rgb565.py $(GFX)/logo_ech.sci $(ASSETS)/logo_ech.raw
 
 clean:
-	rm -f *.o *.elf $(TARGET).bin $(TARGET)_disc.bin
+	rm -f *.o *.elf $(TARGET).bin $(TARGET)_discintro.bin $(TARGET)_disc.bin
 
 .PHONY: all disc bumpmaps logo clean

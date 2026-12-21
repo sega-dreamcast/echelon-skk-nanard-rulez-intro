@@ -89,7 +89,9 @@ To append an exit executable (so pressing START launches it instead of returning
 make disc GINEXIT=path/to/GINEXIT.BIN
 ```
 
-This generates `nanard_disc.bin`. The exit executable is not included in this repository; 
+This generates `nanard_disc.bin`. Its intro is built with `-DKEEP_CALLER_VIDEO_MODE`: it keeps
+the video mode of the menu that starts it (320x240 centred in that mode, so a PAL TV stays at 50 Hz
+with black bands above and below) instead of switching to NTSC 60 Hz as the standalone build does. The exit executable is not included in this repository; 
 at runtime, the intro copies it to `0x8c010000` and jumps to it.
 
 Pre-built height maps (`assets/bump_*.raw`) are already committed to the repository. To regenerate 
